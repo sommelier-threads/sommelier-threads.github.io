@@ -74,6 +74,14 @@ footer{color:var(--muted);font-size:12px;margin-top:24px}
 .reply-tabs{display:flex;gap:6px;flex-wrap:wrap}
 .vtab{border:1px solid var(--ok);background:transparent;color:var(--ok);border-radius:999px;padding:4px 10px;font:600 12px Inter,sans-serif;cursor:pointer;min-height:30px}
 .vtab[aria-pressed="true"]{background:var(--ok);color:var(--panel)}
+.reply.give{border-color:var(--wine);background:var(--wine-soft)}
+.reply.give .reply-h{color:var(--wine)}
+.reply.give .vtab{border-color:var(--wine);color:var(--wine)}
+.reply.give .vtab[aria-pressed="true"]{background:var(--wine);color:#fff}
+.reply.give .copy{background:var(--wine);color:#fff}
+.tag.give{background:var(--wine-soft);color:var(--wine);font-weight:600}
+.gbanner{display:block;border:1px dashed var(--wine);border-radius:14px;padding:10px 12px;margin:0 0 12px;color:var(--fg);text-decoration:none;font-size:14px}
+.gbanner small{display:block;color:var(--muted);font-size:12px}
 .copy{align-self:flex-start;border:0;background:var(--ok);color:var(--panel);border-radius:10px;padding:8px 12px;font:600 13px Inter,sans-serif;cursor:pointer;min-height:36px}
 @media (max-width:420px){.stat b{font-size:24px}.stat{padding:10px}}
 </style>
@@ -103,8 +111,11 @@ const FILTERS=[
   {id:'reply',label:'Відповісти',test:t=>t.type==='Відповісти'},
   {id:'ans',label:'Є готова відповідь',test:t=>!!t.answer},
   {id:'fresh',label:'Свіже, до 12 год',test:t=>t.hours_ago<=12},
-  {id:'idea',label:'Ідеї',test:t=>t.type==='Контент-ідея'}
+  {id:'idea',label:'Ідеї',test:t=>t.type==='Контент-ідея'},
+  {id:'give',label:'🎁 Розіграш',test:t=>t.type==='Розіграш',only:()=>giveOn()}
 ];
+let GIVE=null;
+function giveOn(){if(!GIVE||!GIVE.url)return false;if(!GIVE.ends)return true;return new Date()<=new Date(GIVE.ends+'T23:59:59+02:00');}
 let state='all', DATA=null;
 const fmt=new Intl.NumberFormat('uk-UA');
 const age=h=>h<1?'щойно':h<24?`${h} год тому`:`${Math.round(h/24)} дн тому`;
@@ -117,6 +128,7 @@ function card(t){
   const tags=el('div','tags');
   if(t.answer)tags.append(el('span','tag ans','✓ '+t.answer));
   if(t.type==='Контент-ідея')tags.append(el('span','tag idea','ідея'));
+  if(t.type==='Розіграш')tags.append(el('span','tag give','🎁 під розіграш'));
   const b=el('div','bottom');const m=el('div','metrics');
   const r=el('span',t.replies>=20?'hot':'', '💬 '+fmt.format(t.replies));
   m.append(r,el('span','', '♥ '+fmt.format(t.likes)));
@@ -124,7 +136,7 @@ function card(t){
   b.append(m,o);
   const parts=[top,el('p','text',t.text||t.topic)];
   if(t.context){const x=el('a','ctx');x.href=t.context.url;x.target='_blank';x.rel='noopener';x.append(el('small','',t.context.label+' ↗'),el('span','','«'+t.context.text+'»'));parts.push(x);}
-  const rp=replyBlock(t);if(rp)parts.push(rp);
+  const rp=t.type==='Розіграш'?giveBlock(t):replyBlock(t);if(rp)parts.push(rp);
   c.append(...parts,tags,b);
   if(t.topic){c.append(el('p','note','Відібрано: пошук «'+(t.tag||'')+'» + '+t.topic));}
   return c;
@@ -152,20 +164,31 @@ function replyBlock(t){
   };
   draw();return box;
 }
+function giveBlock(t){
+  const base=[];if(t.giveaway_copy)base.push(t.giveaway_copy);((GIVE&&GIVE.copies)||[]).forEach(c=>base.push(c));
+  if(!base.length)return null;let pick=0;const link=(GIVE&&GIVE.url)||'';
+  const box=el('div','reply give');
+  const draw=()=>{box.replaceChildren();
+    const h=el('div','reply-h');h.append(el('span','','Закинути розіграш'),el('span','',GIVE&&GIVE.ends?'до '+GIVE.ends.split('-').reverse().slice(0,2).join('.'):''));box.append(h);
+    if(base.length>1){const tabs=el('div','reply-tabs');base.forEach((x,i)=>{const b=el('button','vtab',i===0&&t.giveaway_copy?'під тред':String(i+(t.giveaway_copy?0:1)));b.setAttribute('aria-pressed',i===pick);b.onclick=()=>{pick=i;draw();};tabs.append(b);});box.append(tabs);}
+    const copy=base[pick];box.append(el('p','reply-text',copy));
+    const btn=el('button','copy','Скопіювати з лінком');btn.onclick=()=>copyText(copy+(link&&!copy.includes(link)?'\n\n'+link:''),btn);box.append(btn);};
+  draw();return box;}
 function render(){
   const all=DATA.threads.slice().sort((a,b)=>b.replies-a.replies);
   const f=FILTERS.find(x=>x.id===state);
   const nav=document.getElementById('filters');nav.replaceChildren();
-  FILTERS.forEach(x=>{const btn=el('button','chip',x.label);const n=el('span','n',String(all.filter(x.test).length));btn.append(n);btn.setAttribute('aria-pressed',x.id===state);btn.onclick=()=>{state=x.id;render();};nav.append(btn);});
-  const shown=all.filter(f.test);
+  FILTERS.filter(x=>!x.only||x.only()).forEach(x=>{const btn=el('button','chip',x.label);const n=el('span','n',String(all.filter(x.test).length));btn.append(n);btn.setAttribute('aria-pressed',x.id===state);btn.onclick=()=>{state=x.id;render();};nav.append(btn);});
   const sec=document.getElementById('sections');sec.replaceChildren();
-  const groups=[['Куди зайти з відповіддю',shown.filter(t=>t.type==='Відповісти')],['Ідеї для контенту',shown.filter(t=>t.type!=='Відповісти')]];
+  const shown=all.filter(f.test).filter(t=>t.type!=='Розіграш'||giveOn());
+  if(state==='give'&&giveOn()){const g=el('a','gbanner');g.href=GIVE.url;g.target='_blank';g.rel='noopener';g.append(el('small','','Наш розіграш'+(GIVE.ends?' · підсумки '+GIVE.ends.split('-').reverse().join('.'):'')+' ↗'),el('span','',GIVE.prize||'Відкрити пост'));sec.append(g);}
+  const groups=[['Куди зайти з відповіддю',shown.filter(t=>t.type==='Відповісти')],['Куди закинути розіграш',shown.filter(t=>t.type==='Розіграш')],['Ідеї для контенту',shown.filter(t=>t.type==='Контент-ідея')]];
   groups.forEach(([title,list])=>{if(!list.length)return;sec.append(el('h2','',title));const l=el('div','list');list.forEach(t=>l.append(card(t)));sec.append(l);});
   if(!shown.length)sec.append(el('p','empty','Тут поки порожньо.'));
 }
 Promise.all([fetch('data.json',{cache:'no-store'}).then(r=>r.json()),fetch('answers.json',{cache:'no-store'}).then(r=>r.ok?r.json():{}).catch(()=>({}))]).then(([d,a])=>{
   ANS=(d.answers&&Object.keys(d.answers).length)?d.answers:(a||{});
-  DATA=d;
+  DATA=d;GIVE=d.giveaway||null;if(state==='give'&&!giveOn())state='all';
   const u=new Date(d.updated);
   document.getElementById('updated').textContent='Оновлено '+u.toLocaleString('uk-UA',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})+' · треди '+d.window;
   const T=d.threads;

@@ -129,6 +129,7 @@ function card(t){
   if(t.answer)tags.append(el('span','tag ans','✓ '+t.answer));
   if(t.type==='Контент-ідея')tags.append(el('span','tag idea','ідея'));
   if(t.type==='Розіграш')tags.append(el('span','tag give','🎁 під розіграш'));
+  if(t.type==='Розіграш'&&t.hours_ago<=3)tags.append(el('span','tag give','⚡ свіже, заходь першим'));
   const b=el('div','bottom');const m=el('div','metrics');
   const r=el('span',t.replies>=20?'hot':'', '💬 '+fmt.format(t.replies));
   m.append(r,el('span','', '♥ '+fmt.format(t.likes)));
@@ -182,7 +183,7 @@ function render(){
   const sec=document.getElementById('sections');sec.replaceChildren();
   const shown=all.filter(f.test).filter(t=>t.type!=='Розіграш'||giveOn());
   if(state==='give'&&giveOn()){const g=el('a','gbanner');g.href=GIVE.url;g.target='_blank';g.rel='noopener';g.append(el('small','','Наш розіграш'+(GIVE.ends?' · підсумки '+GIVE.ends.split('-').reverse().join('.'):'')+' ↗'),el('span','',GIVE.prize||'Відкрити пост'));sec.append(g);}
-  const groups=[['Куди зайти з відповіддю',shown.filter(t=>t.type==='Відповісти')],['Куди закинути розіграш',shown.filter(t=>t.type==='Розіграш')],['Ідеї для контенту',shown.filter(t=>t.type==='Контент-ідея')]];
+  const groups=[['Куди зайти з відповіддю',shown.filter(t=>t.type==='Відповісти')],['Куди закинути розіграш',shown.filter(t=>t.type==='Розіграш').sort((a,b)=>a.hours_ago-b.hours_ago||b.replies-a.replies)],['Ідеї для контенту',shown.filter(t=>t.type==='Контент-ідея')]];
   groups.forEach(([title,list])=>{if(!list.length)return;sec.append(el('h2','',title));const l=el('div','list');list.forEach(t=>l.append(card(t)));sec.append(l);});
   if(!shown.length)sec.append(el('p','empty','Тут поки порожньо.'));
 }
